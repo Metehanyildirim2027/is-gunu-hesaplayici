@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>İş Günü ve Termin Hesaplayıcı</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f4f6f9;
+      color: #1f2937;
+      margin: 0;
+      padding: 16px;
+    }
+    .card {
+      max-width: 520px;
+      margin: 0 auto;
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.06);
+    }
+    h1 {
+      font-size: 20px;
+      margin-top: 0;
+      margin-bottom: 16px;
+    }
+    label {
+      display: block;
+      font-weight: bold;
+      margin-top: 12px;
+      margin-bottom: 6px;
+      font-size: 14px;
+    }
+    input, select, textarea, button {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      font-size: 15px;
+    }
+    button {
+      margin-top: 16px;
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #1d4ed8;
+    }
+    .result {
+      margin-top: 18px;
+      padding: 14px;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 8px;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .copy-btn {
+      background: #0f766e;
+      margin-top: 10px;
+    }
+    .copy-btn:hover {
+      background: #115e59;
+    }
+    .disclaimer {
+      margin-top: 16px;
+      font-size: 12px;
+      color: #64748b;
+      line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>İş Günü / Termin Hesaplayıcı</h1>
+
+    <label for="startDate">Başlangıç Tarihi</label>
+    <input type="date" id="startDate" />
+
+    <label for="workDays">Eklenecek İş Günü Sayısı (+)</label>
+    <input type="number" id="workDays" min="1" value="10" />
+
+    <label for="weekendMode">Hafta Sonu Çalışma Durumu</label>
+    <select id="weekendMode">
+      <option value="sat_sun">Cumartesi ve Pazar Tatil (Hafta içi çalışılır)</option>
+      <option value="sun_only">Sadece Pazar Tatil (Cumartesi çalışılır)</option>
+    </select>
+
+    <label for="holidays">Ek Tatil Günleri (YYYY-AA-GG, virgülle ayırın)</label>
+    <textarea id="holidays" rows="2" placeholder="Örn: 2026-12-25, 2027-01-01"></textarea>
+
+    <button onclick="hesapla()">Termin Tarihini Hesapla</button>
+
+    <div class="result" id="sonuc">
+      Tarih ve iş günü girip butona basın.
+    </div>
+
+    <button class="copy-btn" onclick="ozetKopyala()">Özeti Kopyala</button>
+
+    <div class="disclaimer">
+      Not: Bu hesaplayıcı tahmini planlama amaçlıdır; üretim kapasitesi, tedarik/sevkiyat koşulları ve güncel tatil planlarına göre nihai termin onayı ilgili birimce verilmelidir.
+    </div>
+  </div>
+
+  <script>
+    let sonOzetMetni = "";
+
+    function formatDateISO(date) {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, "0");
+      const d = String(date.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+
+    function formatDateTR(date) {
+      return date.toLocaleDateString("tr-TR", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        weekday: "long"
+      });
+    }
+
+    document.getElementById("startDate").value = formatDateISO(new Date());
+
+    function hesapla() {
+      const startVal = document.getElementById("startDate").value;
+      const neededDays = parseInt(document.getElementById("workDays").value, 10);
+      const weekendMode = document.getElementById("weekendMode").value;
+      const rawHolidays = document.getElementById("holidays").value;
+
+      if (!startVal || isNaN(neededDays) || neededDays < 1) {
+        document.getElementById("sonuc").innerHTML = "Lütfen geçerli bir başlangıç tarihi ve en az 1 iş günü girin.";
+        return;
+      }
+
+      const holidaySet = new Set(
+        rawHolidays
+          .split(",")
+          .map(item => item.trim())
+          .filter(Boolean)
+      );
+
+      const startDate = new Date(startVal + "T00:00:00");
+      let current = new Date(startDate);
+      let countedWorkDays = 0;
+      let skippedHolidays = 0;
+      let skippedWeekends = 0;
+
+      // Başlangıç gününün üzerine +N iş günü ekleme (timeanddate ile birebir aynı)
+      while (countedWorkDays < neededDays) {
+        current.setDate(current.getDate() + 1);
+
+        const dayOfWeek = current.getDay(); // 0: Pazar, 6: Cumartesi
+        const isoStr = formatDateISO(current);
+
+        const isWeekend =
+          weekendMode === "sat_sun"
+            ? (dayOfWeek === 0 || dayOfWeek === 6)
+            : (dayOfWeek === 0);
+
+        if (holidaySet.has(isoStr)) {
+          skippedHolidays++;
+        } else if (isWeekend) {
+          skippedWeekends++;
+        } else {
+          countedWorkDays++;
+        }
+      }
+
+      const diffTime = current.getTime() - startDate.getTime();
+      const totalCalendarDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
+
+      const finishTR = formatDateTR(current);
+      const startTR = formatDateTR(startDate);
+
+      sonOzetMetni = `Başlangıç: ${startTR} | Eklenen İş Günü: +${neededDays} gün | Tahmini Termin: ${finishTR} (Toplam ${totalCalendarDays} takvim günü)`;
+
+      document.getElementById("sonuc").innerHTML = `
+        <strong>Tahmini Termin Tarihi:</strong> ${finishTR}<br>
+        <strong>Başlangıç Tarihi:</strong> ${startTR}<br>
+        <strong>Eklenen İş Günü:</strong> +${neededDays} gün<br>
+        <strong>Toplam Takvim Günü:</strong> ${totalCalendarDays} gün<br>
+        <strong>Atlanan Hafta Sonu / Ek Tatil:</strong> ${skippedWeekends} hafta sonu günü, ${skippedHolidays} ek tatil günü
+      `;
+    }
+
+    function ozetKopyala() {
+      if (!sonOzetMetni) {
+        alert("Önce bir hesaplama yapın.");
+        return;
+      }
+      navigator.clipboard.writeText(sonOzetMetni).then(() => {
+        alert("Özet panoya kopyalandı.");
+      });
+    }
+  </script>
+</body>
+                                                        </html>
